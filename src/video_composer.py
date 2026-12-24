@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw
 
 from .jianpu_renderer import build_jianpu_strip
 from .musicxml_parser import ParsedScore
+from .staff_renderer import build_staff_strip
 
 
 def _require_ffmpeg() -> str:
@@ -45,9 +46,11 @@ def detect_audio_onset_s(media_path: Path, max_scan_s: float = 8.0, threshold: i
     return float(hits[0] / 16000.0) if len(hits) else 0.0
 
 
-def compose_jianpu_video(
+def compose_score_video(
     score: ParsedScore,
     out_mp4: str | Path,
+    notation: str = "jianpu",
+    xml_bytes: bytes | None = None,
     bottom_video: str | Path | None = None,
     audio_path: str | Path | None = None,
     fps: int = 30,
@@ -58,12 +61,17 @@ def compose_jianpu_video(
     measures_per_line: int = 3,
     crf: int = 19,
 ) -> Path:
-    """Render scrolling highlighted Jianpu top video, optionally stitched above a 3D hands video."""
+    """Render scrolling highlighted Jianpu or Five-Line Staff top video, optionally stitched above a 3D hands video."""
     ffmpeg = _require_ffmpeg()
     out_mp4 = Path(out_mp4)
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
 
-    strip, meta = build_jianpu_strip(score, width=width, measures_per_line=measures_per_line)
+    if notation == "staff":
+        if xml_bytes is None:
+            raise ValueError("xml_bytes is required when notation='staff'")
+        strip, meta = build_staff_strip(xml_bytes, width=width)
+    else:
+        strip, meta = build_jianpu_strip(score, width=width, measures_per_line=measures_per_line)
     line_centers = meta["line_centers"]
     keyframes = meta["keyframes"]
     highlights = sorted(meta["highlights"], key=lambda h: h["st"])
@@ -158,7 +166,10 @@ def compose_jianpu_video(
                             y1 = b["y1"] + top_height - crop_top
                             if y1 < 0 or y0 > top_height:
                                 continue
-                            draw.rounded_rectangle([b["x0"], y0, b["x1"], y1], radius=7, fill=fill_c, outline=ring_c, width=2)
+                            if h.get("ellipse"):
+                                draw.ellipse([b["x0"], y0, b["x1"], y1], fill=fill_c, outline=ring_c, width=2)
+                            else:
+                                draw.rounded_rectangle([b["x0"], y0, b["x1"], y1], radius=7, fill=fill_c, outline=ring_c, width=2)
 
                 draw.line([(0, top_height - 2), (width, top_height - 2)], fill=(215, 220, 228, 255), width=2)
                 proc.stdin.write(frame.tobytes())

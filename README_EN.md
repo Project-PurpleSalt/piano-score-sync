@@ -2,13 +2,19 @@
 
 [中文](README.md) | **English**
 
-A lightweight, open-source Python CLI tool that turns standard **MusicXML** piano scores into:
+A lightweight, open-source Python CLI tool that turns standard **MusicXML** or **MIDI** piano scores into:
 
-1. **Two-hand Jianpu (numbered notation) A4 PDF** — supports both **Fixed-Do (`1 = C`)** and **Movable-Do (`1 = tonic`)**, chords, octave dots, dotted notes, rests, grace notes, and **automatic tie arcs (`⌒`)** across barlines and line breaks.
-2. **Real-time highlighted scrolling Jianpu video (`1920 × 420`)** — left hand highlighted in **blue**, right hand in **red**, **held/tied notes** shown with a softer outline so you know not to re-strike, plus a soft green playhead line.
-3. **One-command stitch with [notefall.app](https://notefall.app) 3D virtual hands** — automatically detects audio onset offset, crops unused dark space, and produces a crisp **`1920 × 1080` @ 30fps** tutorial MP4 in a single FFmpeg pass.
+1. **Five-Line Staff & Jianpu A4 PDFs**
+   - **Five-Line Staff (`--notation staff`)**: publication-grade grand-staff engraving powered by **Verovio WASM**.
+   - **Jianpu / Numbered Notation (`--notation jianpu`)**: supports both **Fixed-Do (`1 = C`)** and **Movable-Do (`1 = tonic`)**, chords, octave dots, dotted notes, rests, grace notes, and **automatic tie arcs (`⌒`)** across barlines and line breaks.
+2. **Real-time highlighted scrolling score video (`1920 × 420`)**
+   - Exact **notehead ellipses** on five-line staff / **digit boxes** on Jianpu — **blue for left hand, red for right hand**, with softer outlines for held/tied Jianpu notes and a subtle green playhead line.
+3. **One-command stitch with [notefall.app](https://notefall.app) 3D virtual hands**
+   - Automatically detects audio onset offset, crops unused dark space, and produces a crisp **`1920 × 1080` @ 30fps** tutorial MP4 in a single FFmpeg pass.
 
-> **Compliance note:** This repository only accepts standard `.musicxml` / `.mid` / `.mp4` files provided by the user. It intentionally contains no scrapers, decryption utilities, or copyrighted scores.
+> **Compliance note:** This repository only accepts standard **`.musicxml` / `.xml` / `.mid` / `.midi` / `.mp4` / audio** files provided by the user. It intentionally contains no scrapers, decryption utilities, or copyrighted scores.
+>
+> **Input tip:** Prefer **MusicXML** for complex scores (explicit hand assignment, ties, and enharmonic spelling). **`.mid` / `.midi`** files also work directly via the built-in zero-dependency parser with automatic hand splitting and 16th-note quantization.
 
 ---
 
@@ -17,6 +23,7 @@ A lightweight, open-source Python CLI tool that turns standard **MusicXML** pian
 - **Python 3.10+**
 - **FFmpeg** (with `ffprobe`) available in `PATH`
 - **Google Chrome** or **Microsoft Edge** (used headless for crisp SVG-to-PDF/PNG rendering)
+- *Internet access to `verovio.org` is needed for `--notation staff` to load Verovio WASM*
 
 Install Python dependencies:
 
@@ -28,32 +35,52 @@ pip install -r requirements.txt
 
 ## Quick Start
 
-### 1. Export a two-hand Jianpu PDF
+### 1. Export PDF (Five-Line Staff or Jianpu)
 
 ```bash
-# Fixed-Do (1 = C)
-python -m src.cli pdf --xml examples/example.musicxml --out out/demo_fixed.pdf --mode fixed
+# Five-Line Staff PDF (Verovio)
+python -m src.cli pdf --xml examples/example.musicxml --notation staff --out out/demo_staff.pdf
 
-# Movable-Do (1 = key tonic)
-python -m src.cli pdf --xml examples/example.musicxml --out out/demo_movable.pdf --mode movable
+# Jianpu PDF — Fixed-Do (1 = C)
+python -m src.cli pdf --xml examples/example.musicxml --notation jianpu --mode fixed --out out/demo_fixed.pdf
+
+# Jianpu PDF — Movable-Do (1 = key tonic)
+python -m src.cli pdf --xml examples/example.musicxml --notation jianpu --mode movable --out out/demo_movable.pdf
+
+# Direct MIDI input (either staff or jianpu)
+python -m src.cli pdf --midi your_song.mid --notation staff --out out/from_midi_staff.pdf
+python -m src.cli pdf --midi your_song.mid --notation jianpu --mode fixed --out out/from_midi_jianpu.pdf
 ```
 
-### 2. Render standalone highlighted Jianpu video
+### 2. Render standalone highlighted score video
 
 ```bash
-python -m src.cli video --xml examples/example.musicxml --out out/demo_top.mp4 --mode fixed
+# Five-Line Staff notehead highlights
+python -m src.cli video --xml examples/example.musicxml --notation staff --out out/demo_staff_top.mp4
+
+# Jianpu highlights
+python -m src.cli video --xml examples/example.musicxml --notation jianpu --mode fixed --out out/demo_jianpu_top.mp4
 ```
 
-*(Optionally pass `--audio path/to/audio.mp3` to attach audio.)*
+*(Optionally pass `--audio path/to/audio.mp3`, or use `--midi your_song.mid` instead of `--xml`.)*
 
 ### 3. Stitch with a `notefall.app` 3D hands video (`1920 × 1080`)
 
 ```bash
+# 3D hands + Five-Line Staff notehead highlights
 python -m src.cli video \
-  --xml your_score.musicxml \
+  --input your_score.musicxml \
+  --notation staff \
   --bottom-video notefall_1080p30.mp4 \
-  --out final_tutorial_1080p.mp4 \
-  --mode fixed
+  --out final_staff_1080p.mp4
+
+# 3D hands + Fixed-Do Jianpu highlights
+python -m src.cli video \
+  --input your_score.musicxml \
+  --notation jianpu \
+  --mode fixed \
+  --bottom-video notefall_1080p30.mp4 \
+  --out final_jianpu_1080p.mp4
 ```
 
 ---
@@ -98,9 +125,11 @@ If you export the bottom-half 3D hands video from [notefall.app](https://notefal
 piano-score-sync/
 ├─ src/
 │  ├─ musicxml_parser.py   # MusicXML parser (any key/meter/tempo, Fixed & Movable Do)
+│  ├─ midi_parser.py       # Zero-dependency pure-Python MIDI parser & MusicXML exporter
 │  ├─ jianpu_renderer.py   # SVG/HTML Jianpu PDF & 1920px strip renderer
+│  ├─ staff_renderer.py    # Verovio WASM Five-Line Staff PDF & notehead coordinate renderer
 │  ├─ video_composer.py    # Frame-by-frame highlight & FFmpeg stitcher
-│  └─ cli.py               # Unified CLI entry point
+│  └─ cli.py               # Unified CLI (--input/--xml/--midi, --notation jianpu|staff)
 ├─ examples/
 │  └─ example.musicxml     # Original public-domain demo score (Eb major, ties, chords)
 ├─ requirements.txt
